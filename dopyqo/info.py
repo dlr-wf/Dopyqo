@@ -1,2 +1,2 @@
-__version__ = "0.3.0"  # MAJOR.MINOR.PATCH, like in https://semver.org/
+__version__ = "0.4.0"  # MAJOR.MINOR.PATCH, like in https://semver.org/
 HOMEPAGE = "https://github.com/dlr-wf/Dopyqo"

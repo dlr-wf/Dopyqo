@@ -138,7 +138,13 @@ def plot_3d_data(
         my_regions = contours.connectivity("specified", my_region_ids)
         # NOTE: Calculating distances like in the following takes quite long. How to speed up?
         distances = [
-            np.min(np.linalg.norm(contours.connectivity("specified", region_id).points - point_of_interest, axis=1)) for region_id in region_ids
+            np.min(
+                np.linalg.norm(
+                    contours.connectivity("specified", region_id).points - point_of_interest,
+                    axis=1,
+                )
+            )
+            for region_id in region_ids
         ]
         my_region_ids = np.argsort(distances)[:2]
         my_regions = contours.connectivity("specified", my_region_ids)
@@ -168,7 +174,13 @@ def plot_3d_data(
         width_tmp = text_tmp.bounds.x_max - text_tmp.bounds.x_min
         height_tmp = text_tmp.bounds.y_max - text_tmp.bounds.y_min
         label_pos = np.array(sphere_tmp.center) + np.array([atom_radius + width_tmp / 2, atom_radius + height_tmp / 2, 0.0])
-        text_tmp = pv.Text3D(label_tmp, center=label_pos, height=text_height, depth=text_depth, normal=[0, 0, 1])
+        text_tmp = pv.Text3D(
+            label_tmp,
+            center=label_pos,
+            height=text_height,
+            depth=text_depth,
+            normal=[0, 0, 1],
+        )
         plotter.add_mesh(text_tmp, color="black")
     for mesh_tmp in meshes:
         plotter.add_mesh(mesh_tmp)
@@ -238,7 +250,16 @@ def plot_xsf(
 
     lattice_vectors_meshes = []
     if plot_lattice_vectors:
-        lattice_vectors_meshes = [pv.Arrow(start=xsf_origin, direction=v, shaft_radius=2e-2, tip_radius=5e-2, scale="auto") for v in xsf_grid_vecs]
+        lattice_vectors_meshes = [
+            pv.Arrow(
+                start=xsf_origin,
+                direction=v,
+                shaft_radius=2e-2,
+                tip_radius=5e-2,
+                scale="auto",
+            )
+            for v in xsf_grid_vecs
+        ]
 
     from dopyqo.plotting import plot_3d_data
 

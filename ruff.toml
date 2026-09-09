@@ -1,0 +1,5 @@
+line-length = 150
+
+[format]
+exclude = ["*/__init__.py"]  # sorting imports can lead to circular imports so import order is important
+

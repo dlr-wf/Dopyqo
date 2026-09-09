@@ -31,7 +31,7 @@ def active_space_string(
         ]
     )
     occ_str = re.sub(r"\s*\|\s*", "|", occ_str)  # remove spaces around every |
-    occ_str_split = re.findall(r"\|\d|\d", occ_str)  # create list by splitting at " ", and make "a|b" into "a" and "|b"
+    occ_str_split = re.findall(r"\|[\d.]+|[\d.]+", occ_str)  # create list by splitting at " ", and make "a|b" into "a" and "|b"
     # Now split string into lines containing group_size number of elements
     # Create sublists containing group_size number of elements
     occ_str_grouped = [occ_str_split[i : i + occs_per_line] for i in range(0, len(occ_str_split), occs_per_line)]

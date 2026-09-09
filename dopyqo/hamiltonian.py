@@ -490,7 +490,11 @@ class Hamiltonian:
         return estimator_result
 
     def run_tcc_ansatz(
-        self, parameters: np.ndarray, UCCSD_reps: int = 1, excitations: list[tuple[int, ...]] | None = None, qiskit_equivalent: bool = False
+        self,
+        parameters: np.ndarray,
+        UCCSD_reps: int = 1,
+        excitations: list[tuple[int, ...]] | None = None,
+        qiskit_equivalent: bool = False,
     ) -> float:
         """
         Run the TenCirChem UCCSD ansatz and return the estimated energy
@@ -530,7 +534,14 @@ class Hamiltonian:
         two_mo = two_mo.real
         constant = energy_offset.real
 
-        kwargs = {"mo_coeff": np.eye(self.norb), "init_method": "zeros", "run_hf": False, "run_mp2": False, "run_ccsd": False, "run_fci": False}
+        kwargs = {
+            "mo_coeff": np.eye(self.norb),
+            "init_method": "zeros",
+            "run_hf": False,
+            "run_mp2": False,
+            "run_ccsd": False,
+            "run_fci": False,
+        }
         tcc_uccsd = tencirchem.UCCSD.from_integral(one_mo, two_mo, nelec, constant, **kwargs)
         # See https://tensorcircuit.github.io/TenCirChem-NG/faq.html#why-are-the-number-of-excitation-operators-and-the-number-of-parameters-different-what-is-param-ids
         tcc_uccsd.param_ids = None
@@ -544,7 +555,11 @@ class Hamiltonian:
             doubles_tcc_sorted = sorted([(*sorted(x[:2]), *sorted(x[2:])) for x in doubles_tcc])
             tcc_uccsd.ex_ops = doubles_tcc_sorted + singles_tcc_sorted
 
-            logging.info("TenCirChem UCCSD has %s single and %s doubles.", len(singles_tcc_sorted), len(doubles_tcc_sorted))
+            logging.info(
+                "TenCirChem UCCSD has %s single and %s doubles.",
+                len(singles_tcc_sorted),
+                len(doubles_tcc_sorted),
+            )
 
             if qiskit_equivalent:
                 #####################################################################################
@@ -1245,9 +1260,20 @@ class Hamiltonian:
                         # Using ExcitationSolve for operator selection
                         excsolve_obj = ExcitationSolveScipy(maxiter=1, tol=1e-10, save_parameters=True)
                         optimizer_func = excsolve_obj.minimize
-                        options = dict(print_instead_logging=False, reference_energy=self.reference_energy)
-                        res_tcc = scipy.optimize.minimize(cost_one_exc, initial_param, method=optimizer_func, options=options)
-                        impact_and_param_per_excitation[exc] = (np.abs(current_energy - res_tcc.fun), res_tcc.x)
+                        options = dict(
+                            print_instead_logging=False,
+                            reference_energy=self.reference_energy,
+                        )
+                        res_tcc = scipy.optimize.minimize(
+                            cost_one_exc,
+                            initial_param,
+                            method=optimizer_func,
+                            options=options,
+                        )
+                        impact_and_param_per_excitation[exc] = (
+                            np.abs(current_energy - res_tcc.fun),
+                            res_tcc.x,
+                        )
                         #
                         eval_count_tcc_excsolve += excsolve_obj.nfevs[-1]
                         counts_tcc_excsolve.append(eval_count_tcc_excsolve)
@@ -1276,7 +1302,11 @@ class Hamiltonian:
                         sys.exit(1)
 
             # Append operator with largest impact
-            sorted_exc = sorted(impact_and_param_per_excitation.items(), key=lambda x: x[1][0], reverse=True)
+            sorted_exc = sorted(
+                impact_and_param_per_excitation.items(),
+                key=lambda x: x[1][0],
+                reverse=True,
+            )
             exc_to_append, imp_param_tmp = sorted_exc[0]
             # Stop if impact is less than threshold
             if imp_param_tmp[0] < conv_threshold:
@@ -1298,7 +1328,11 @@ class Hamiltonian:
                     optimizer_func = "COBYLA"
                 case VQEOptimizers.L_BFGS_B:
                     maxiter = 1e6 if maxiter is None else maxiter
-                    options = dict(maxfun=maxiter * 4 * ansatz.n_params, maxiter=maxiter, ftol=1e-13)
+                    options = dict(
+                        maxfun=maxiter * 4 * ansatz.n_params,
+                        maxiter=maxiter,
+                        ftol=1e-13,
+                    )
                     optimizer_func = "L-BFGS-B"
                 case VQEOptimizers.ExcitationSolve:
                     # TODO: If ExcSolve is used and there is only one operator in the ansatz,

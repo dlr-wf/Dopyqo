@@ -1,17 +1,19 @@
-from __future__ import annotations
-
 import argparse
 import logging
 import os
+import sys
+import textwrap
 import sys
 import textwrap
 import time
 import warnings
 from contextlib import nullcontext
 
+
 import numpy as np
 import termplotlib as tplt
 from qiskit.quantum_info import Statevector
+
 
 import dopyqo
 import dopyqo.gradients_atom_positions
@@ -19,6 +21,7 @@ import dopyqo.wannier90
 import dopyqo.wfc
 from dopyqo import DopyqoConfig
 from dopyqo.colors import *
+from dopyqo.helpers.config import Embedding
 from dopyqo.scripts import banners
 
 
@@ -93,7 +96,10 @@ def run(
         config = DopyqoConfig(**config)
     if config.run_vqe:
         if config.uccsd_reps < 1:
-            print(f"{RED}Config error: uccsd_reps must be greater or equal to 1 but is {config.uccsd_reps}!{RESET_COLOR}", file=sys.stderr)
+            print(
+                f"{RED}Config error: uccsd_reps must be greater or equal to 1 but is {config.uccsd_reps}!{RESET_COLOR}",
+                file=sys.stderr,
+            )
             sys.exit(1)
 
     ######################### SETTINGS SUMMARY #########################
@@ -108,6 +114,14 @@ def run(
                 print(f"k-point index:             {config.kpoint_idx}")
             else:
                 print(f"k-points:                  {config.kpoint_idx}")
+        embedding_str = (
+            "Frozen-core approximation"
+            if config.embedding == Embedding.FROZEN_CORE_APPROX
+            else "WF-in-DFT embedding"
+            if config.embedding == Embedding.WF_IN_DFT
+            else str(config.embedding)
+        )
+        print(f"Embedding method:          {embedding_str}")
         if config.wannier_transform:
             msg_tmp = f"U-matrix path: {config.wannier_umat}"
             if config.wannier_input_file is not None:
@@ -252,11 +266,24 @@ def run(
 
         logging.info("Number of plane waves: %i", p.shape[0])
 
-        orbital_indices_core, orbital_indices_active = wfc_obj.active_space(
-            active_electrons=config.active_electrons, active_orbitals=config.active_orbitals
-        )
+        match config.embedding:
+            case Embedding.WF_IN_DFT:
+                orbital_indices_core, orbital_indices_active = wfc_obj.active_space_wf_in_dft(config.active_electrons, config.active_orbitals)
+                occs_tmp = wfc_obj.occupations_xml
+            case Embedding.FROZEN_CORE_APPROX:
+                orbital_indices_core, orbital_indices_active = wfc_obj.active_space(
+                    active_electrons=config.active_electrons,
+                    active_orbitals=config.active_orbitals,
+                )
+                occs_tmp = wfc_obj.occupations_binary if binary_occupations else wfc_obj.occupations
+            case _:
+                print(
+                    f"{RED}Embedding error: Selected embedding ({config.embedding}) is not yet supported for active space selection. "
+                    "Please contact a developer!{RESET_COLOR}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
 
-        occs_tmp = wfc_obj.occupations_binary if binary_occupations else wfc_obj.occupations
         occ_str = dopyqo.active_space_string(occs_tmp, orbital_indices_active)
 
         if verbosity >= verbosity_active_space:
@@ -264,13 +291,31 @@ def run(
             print(f"Number of plane waves:            {p.shape[0]}")
             sys.stdout.flush()
 
-        occupations_full, c_ip_full = wfc_obj.get_orbitals_by_index(
-            orbital_indices_core + orbital_indices_active, binary_occupations=binary_occupations
+        _occupations_full, c_ip_full = wfc_obj.get_orbitals_by_index(
+            orbital_indices_core + orbital_indices_active,
+            binary_occupations=binary_occupations,
         )
-        occupations_active, c_ip_active = wfc_obj.get_orbitals_by_index(orbital_indices_active, binary_occupations=binary_occupations)
+        with warnings.catch_warnings():  # Ignore warning that the active space is all occupied / all empty
+            warnings.filterwarnings("ignore", category=Warning)
+            occupations_active, c_ip_active = wfc_obj.get_orbitals_by_index(orbital_indices_active, binary_occupations=binary_occupations)
+        if config.embedding == Embedding.WF_IN_DFT and binary_occupations:
+            # WF-in-DFT embedding works with fractional occupations for active space selection, but
+            # the active space solvers need exactly active_electrons binary occupied orbitals.
+            n_doubly_occupied = config.active_electrons // 2
+            occupations_active = np.concatenate(
+                (
+                    np.ones((n_doubly_occupied,), dtype=np.int64),
+                    np.zeros(
+                        (len(orbital_indices_active) - n_doubly_occupied,),
+                        dtype=np.int64,
+                    ),
+                ),
+                dtype=np.int64,
+            )
         with warnings.catch_warnings():  # Ignore warning that all core orbitals are occupied
             warnings.filterwarnings("ignore", category=Warning)
             occupations_active_xml, _ = wfc_obj.get_orbitals_by_index(orbital_indices_active, binary_occupations=False)
+            occupations_core_xml, _ = wfc_obj.get_orbitals_by_index(orbital_indices_core, binary_occupations=False)
             occupations_core, c_ip_core = wfc_obj.get_orbitals_by_index(orbital_indices_core, binary_occupations=binary_occupations)
 
         # Calculate matrix elements
@@ -295,6 +340,9 @@ def run(
             else:
                 logging.info("Loading kinetic energy...")
                 time_kin_str = "- Given by " + f"{mats.h_pq_kin=}".split("=")[0] + " parameter"
+            iTj_core = None
+            if config.embedding == Embedding.WF_IN_DFT and len(c_ip_core) > 0:
+                iTj_core = dopyqo.calc_matrix_elements.iTj(p, c_ip_core)
 
         ######################### PSEUDOPOTENTIAL #########################
         # Progress bar does not update because of blocking Rust function execution,
@@ -335,6 +383,29 @@ def run(
             else:
                 logging.info("Loading pseudopotentials...")
                 time_pp_str = "- Given by " + f"{mats.h_pq_pp=}".split("=")[0] + " parameter"
+                if config.embedding == Embedding.WF_IN_DFT and len(c_ip_core) > 0:
+                    # WF-in-DFT embedding needs core PP for energy functional
+                    logging.info("Calculate pseudopotentials of the environment...")
+                    pp_core = dopyqo.calc_pseudo_pot.calc_pps(
+                        p, c_ip_core, wfc_obj.cell_volume, wfc_obj.atom_positions_hartree, wfc_obj.atomic_numbers, pps, n_threads=config.n_threads
+                    )
+
+        ######################### PSEUDOPOTENTIAL GRADIENT WRT ATOM POSITIONS #########################
+        d_h_pq_pp = mats.d_h_pq_pp
+        if config.calculate_atom_gradient and d_h_pq_pp is None:
+            logging.info("Calculate pseudopotential gradient wrt atom positions...")
+            start_time = time.perf_counter()
+            d_h_pq_pp = dopyqo.gradients_atom_positions.calc_gradient_pps_wrt_atom_positions(
+                p,
+                c_ip_active,
+                wfc_obj.cell_volume,
+                wfc_obj.atom_positions_hartree,
+                wfc_obj.atomic_numbers,
+                pps,
+                n_threads=config.n_threads,
+            )
+            time_pp_grad = time.perf_counter() - start_time
+            logging.info("Pseudopotential gradient calc. took %.2fs", time_pp_grad)
 
         ######################### PSEUDOPOTENTIAL GRADIENT WRT ATOM POSITIONS #########################
         d_h_pq_pp = mats.d_h_pq_pp
@@ -396,7 +467,12 @@ def run(
                 print("Calculating frozen core...", flush=True)
             h_pq_core = np.zeros_like(iTj_orbitals)
             energy_frozen_core = 0.0
-            if len(c_ip_core) > 0:
+            time_energy_core_str = "- (skipped)"
+            # In WF-in-DFT mode, skip the frozen-core HF computation entirely;
+            # h_pq_core and energy_frozen_core are overwritten with the
+            # embedding contribution after this block (see WF-in-DFT section
+            # below).
+            if len(c_ip_core) > 0 and config.embedding == Embedding.FROZEN_CORE_APPROX:
                 h_pq_core = mats.h_pq_core
                 energy_frozen_core = mats.energy_frozen_core
                 if h_pq_core is None and energy_frozen_core is None:
@@ -418,7 +494,10 @@ def run(
                     energy_frozen_core = energy_frozen_core.real
                     time_energy_core = time.perf_counter() - start_time
                     time_energy_core_str = f"{time_energy_core:.2f}s"
-                    logging.info("Frozen core potential and energy calc. took %.2fs", time_energy_core)
+                    logging.info(
+                        "Frozen core potential and energy calc. took %.2fs",
+                        time_energy_core,
+                    )
                 elif h_pq_core is None:
                     logging.info("Calculate frozen core potential...")
                     start_time = time.perf_counter()
@@ -436,7 +515,10 @@ def run(
                     time_energy_core_str = (
                         f"{time_energy_core:.2f}s (potential) - Energy given by " + f"{mats.energy_frozen_core=}".split("=")[0] + " parameter"
                     )
-                    logging.info("Frozen core potential and energy calc. took %.2fs", time_energy_core)
+                    logging.info(
+                        "Frozen core potential and energy calc. took %.2fs",
+                        time_energy_core,
+                    )
                 elif energy_frozen_core is None:
                     logging.info("Calculate frozen core energy...")
                     start_time = time.perf_counter()
@@ -567,6 +649,85 @@ def run(
             time_ewald_grad = time.perf_counter() - start_time
             logging.info("Ewald energy gradient calc. took %.2fs", time_ewald_grad)
 
+        ######################### WF-IN-DFT EMBEDDING #########################
+        if config.embedding == Embedding.WF_IN_DFT:
+            from dopyqo.embedding.density import density_from_orbitals
+            from dopyqo.embedding.embedding_potential import (
+                dft_reference_embedding_energy,
+                matrix_element_local_potential,
+                wf_in_dft_embedding_potential,
+            )
+            from dopyqo.embedding.energy import dft_total_energy
+            from dopyqo.embedding.xc import get_libxc_id
+
+            if wfc_obj.n_kpoints != 1:
+                print(
+                    f"{RED}WF-in-DFT error: multi-k-point input detected (n_kpoints={wfc_obj.n_kpoints}). "
+                    f"The WF-in-DFT embedding is not implemented for multiple k-points. Use a gamma-only / "
+                    f"single-k-point QE run, or embedding='frozen_core_approx'.{RESET_COLOR}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+
+            print("Building WF-in-DFT embedding...", flush=True)
+            start_time = time.perf_counter()
+
+            xc_id = get_libxc_id(wfc_obj.xc_functional, override=config.xc_functional)
+
+            # Subsystem A is the active space, subsystem B the environment.
+            # All DFT quantities use the fractional XML occupations.
+            kin_diag_active = np.diag(iTj_orbitals).real
+            ext_diag_active = np.diag(pp_orbitals).real
+            if len(c_ip_core) > 0:
+                c_ip_total = np.concatenate([c_ip_core, c_ip_active], axis=0)
+                occupations_total = np.concatenate([occupations_core_xml, occupations_active_xml])
+                kin_diag_total = np.concatenate([np.diag(iTj_core).real, kin_diag_active])
+                ext_diag_total = np.concatenate([np.diag(pp_core).real, ext_diag_active])
+            else:  # Empty environment
+                c_ip_total = c_ip_active
+                occupations_total = occupations_active_xml
+                kin_diag_total = kin_diag_active
+                ext_diag_total = ext_diag_active
+
+            # Densities on the FFT grid.
+            rho_total = density_from_orbitals(c_ip_total, occupations_total, wfc_obj.mill, wfc_obj.fft_grid, wfc_obj.cell_volume)
+            rho_a = density_from_orbitals(c_ip_active, occupations_active_xml, wfc_obj.mill, wfc_obj.fft_grid, wfc_obj.cell_volume)
+
+            # Embedding potential v_emb = v_Hxc[rho_total] - v_Hxc[rho_A] and its active-space matrix elements.
+            v_emb = wf_in_dft_embedding_potential(rho_total, rho_a, wfc_obj.b, wfc_obj.cell_volume, xc_id)
+            h_pq_core = matrix_element_local_potential(c_ip_active, v_emb, wfc_obj.mill, wfc_obj.fft_grid)
+            energy_embedding_dft_reference = dft_reference_embedding_energy(rho_a, v_emb, wfc_obj.cell_volume)
+
+            # E_DFT[rho_total] and E_DFT[rho_A].
+            energy_dft_total = dft_total_energy(
+                rho_total, kin_diag_total, ext_diag_total, occupations_total, wfc_obj.b, wfc_obj.cell_volume, xc_id, energy_ewald
+            )
+            energy_dft_active = dft_total_energy(
+                rho_a, kin_diag_active, ext_diag_active, occupations_active_xml, wfc_obj.b, wfc_obj.cell_volume, xc_id, energy_ewald
+            )
+            energy_frozen_core = energy_dft_total - energy_dft_active - energy_embedding_dft_reference
+
+            time_emb = time.perf_counter() - start_time
+            time_energy_core_str = f"{time_emb:.2f}s (WF-in-DFT)"
+            print(f"WF-in-DFT embedding built in {time_emb:.2f}s", flush=True)
+
+            # Check if libxc E_DFT[rho_total] reproduces QE's etot.
+            delta_mHa = 1000.0 * (energy_dft_total - float(wfc_obj.etot))
+            _XC_CONSISTENCY_THRESHOLD_MHA = 5
+            if abs(delta_mHa) > _XC_CONSISTENCY_THRESHOLD_MHA:
+                print(
+                    f"{ORANGE}XC consistency warning: libxc E_DFT[rho_total] = {energy_dft_total:.6f} Ha deviates "
+                    f"from the QE total energy {wfc_obj.etot:.6f} Ha by {delta_mHa:+.3f} mHa (threshold "
+                    f"{_XC_CONSISTENCY_THRESHOLD_MHA:.1f} mHa). Potential causes: the QE functional was mapped to the "
+                    f"wrong libxc identifier (set config.xc_functional explicitly), or the input is not "
+                    f"gamma-only.{RESET_COLOR}",
+                    flush=True,
+                )
+            elif verbosity >= verbosity_summary:
+                print(f"  libxc E_DFT[rho_total] vs QE etot: {delta_mHa:+.6f} mHa", flush=True)
+            if verbosity >= verbosity_summary:
+                print(f"  embedding constant (E_DFT[rho_total] - E_DFT[rho_A] - DC): {energy_frozen_core:.6f} Ha", flush=True)
+
         h_pq = iTj_orbitals + pp_orbitals + h_pq_core  # + h_pq_ewald
 
         ######################### Electron self-energy #########################
@@ -580,7 +741,10 @@ def run(
         if energy_e_self is None:
             print("Calculating electron self-energy...", flush=True)
             start_time = time.perf_counter()
-            energy_e_self = wfc_obj.nelec * dopyqo.nuclear_repulsion_energy_ewald(
+            # When using WF-in-DFT embedding sum only goes over active electrons since
+            # environment contribution is already described by DFT functional
+            n_elec_self = config.active_electrons if config.embedding == Embedding.WF_IN_DFT else wfc_obj.nelec
+            energy_e_self = n_elec_self * dopyqo.nuclear_repulsion_energy_ewald(
                 atom_positions=np.array([[0.0, 0.0, 0.0]]),
                 atomic_numbers=np.array([1]),
                 lattice_vectors=np.array([wfc_obj.a1, wfc_obj.a2, wfc_obj.a3]),
@@ -605,7 +769,10 @@ def run(
             print(f"Pseudopotentials:                 {time_pp_str}")
             print(f"ERIs:                             {time_eri_str}")
             if len(c_ip_core) > 0:
-                print(f"Frozen core potential and energy: {time_energy_core_str}")
+                if config.embedding == Embedding.WF_IN_DFT:
+                    print(f"WF-in-DFT embedding:              {time_energy_core_str}")
+                else:
+                    print(f"Frozen core potential and energy: {time_energy_core_str}")
             if not (wfc_obj.ewald != 0.0 and config.qe_ewald):
                 print(f"Nuclear repulsion:                {time_nucl_rep_str}")
             print(f"Electron self-energy:             {time_e_self_str}")
@@ -768,7 +935,9 @@ def run(
             occupations_active = config.occupations
 
         ######################### SAVE MATRIX ELEMENTS #########################
-        filename = f"matrix_elements_ks_{config.active_electrons}e_{config.active_orbitals}o_kpoint{wfc_obj.kpoint}.npz"
+        filename = (
+            f"matrix_elements_ks_{config.active_electrons}e_{config.active_orbitals}o_{config.embedding.name.lower()}_kpoint{wfc_obj.kpoint}.npz"
+        )
         # TODO: Save MatrixElements and Wfc object together with energy_dict instead of saving indiviual matrices separately. Do it like this:
         # filename = f"energydict_wfcobj_mats_{config.active_electrons}e_{config.active_orbitals}o.npz"
         # np.savez(
@@ -1006,7 +1175,7 @@ def run(
         ######################### SAVE STATEVECTORS AND APPENDING RESULTS #########################
         if config.save_statevectors and (config.run_fci or config.run_vqe):
             logging.info("Saving statevectors...")
-            filename = f"statevecs_{config.active_electrons}e_{config.active_orbitals}o.npz"
+            filename = f"statevecs_{config.active_electrons}e_{config.active_orbitals}o_{config.embedding.name.lower()}.npz"
             np.savez(os.path.join(config.base_folder, filename), fci_state_data=fci_state.data, vqe_state_data=vqe_state.data)
             if verbosity >= verbosity_summary:
                 print(f"Statevectors saved to {filename}")
@@ -1067,7 +1236,17 @@ def run(
             print(f"HF energy (PySCF): {hf_energy_pyscf}")
     if verbosity >= verbosity_summary:
         print(f'"HF" energy:       {hf_energy}')
-    energy_dict = {"dft_energy": wfc_obj_lst[0].etot, "hf_energy": hf_energy, "hf_energy_pyscf": hf_energy_pyscf}
+    energy_dict = {
+        "dft_energy": wfc_obj_lst[0].etot,
+        "hf_energy": hf_energy,
+        "hf_energy_pyscf": hf_energy_pyscf,
+    }
+
+    if config.embedding == Embedding.WF_IN_DFT:
+        energy_dict["embedding_dft_energy_total"] = energy_dft_total
+        energy_dict["embedding_dft_energy_active"] = energy_dft_active
+        energy_dict["embedding_energy_dft_reference"] = energy_embedding_dft_reference
+        energy_dict["embedding_constant"] = energy_frozen_core
 
     if len(wfc_obj_lst) > 1:
         energy_dict["hf_energy_per_kpoint"] = hf_energy_lst
@@ -1106,7 +1285,7 @@ def run(
             print(f"\tTook {time_vqe:.2f}s")
     sys.stdout.flush()
 
-    filename = f"energies_{config.active_electrons}e_{config.active_orbitals}o.npz"
+    filename = f"energies_{config.active_electrons}e_{config.active_orbitals}o_{config.embedding.name.lower()}.npz"
     np.savez(os.path.join(config.base_folder, filename), **energy_dict)
     if verbosity >= verbosity_summary:
         print(f"Energies saved to {filename}")

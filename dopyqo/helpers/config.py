@@ -1,14 +1,25 @@
 import os
 import sys
 from dataclasses import dataclass
+from enum import Enum
+from typing import Literal
 
 import numpy as np
 import tomllib
 import xmltodict
 
 from dopyqo import units
+import tomllib
+import xmltodict
+
+from dopyqo import units
 from dopyqo.colors import *
 from dopyqo.helpers.vqe_helpers import ExcitationPools, VQEOptimizers
+
+
+class Embedding(Enum):
+    FROZEN_CORE_APPROX = 1
+    WF_IN_DFT = 2
 
 
 @dataclass(frozen=True)
@@ -85,6 +96,9 @@ class DopyqoConfig:
         calculate_atom_gradient (bool): If True, derivatives of the one-body matrix elements and the Ewald energy with respect to the
                                         Cartesian atom positions are computed and stored in the returned MatrixElements
                                         object (fields d_h_pq_pp and d_energy_ewald_atom). Defaults to False.
+        embedding (Embedding | None): Used Embedding to describe interaction between active space and environment. See dopyqo.Embedding. Set to dopyqo.Embedding.FROZEN_CORE_APPROX if None.
+                                      Defaults to None.
+        xc_functional (str | None): XC-functional name used in ``libxc`` for the WF-in-DFT embedding. The functional written in the QE XML file is used if None. Defaults to None
     """
 
     base_folder: str
@@ -118,10 +132,15 @@ class DopyqoConfig:
     qe_ewald: bool | None = None
     run_hf: bool | None = None  # TODO: Add this to toml-input-file
     calculate_atom_gradient: bool = False
+    embedding: Embedding | None = None
+    xc_functional: str | None = None
 
     def __post_init__(self):
         if len(self.base_folder) > 0 and not os.path.isdir(self.base_folder):
-            print(f"{RED}Config error: Base folder ({self.base_folder}) does not exist!{RESET_COLOR}", file=sys.stderr)
+            print(
+                f"{RED}Config error: Base folder ({self.base_folder}) does not exist!{RESET_COLOR}",
+                file=sys.stderr,
+            )
             sys.exit(1)
         if not os.path.isdir(os.path.join(self.base_folder, f"{self.prefix}.save")):
             print(
@@ -130,10 +149,16 @@ class DopyqoConfig:
             )
             sys.exit(1)
         if self.active_electrons is None:
-            print(f"{RED}Config error: Number of active electrons (active_electrons) has to be set but is not!{RESET_COLOR}", file=sys.stderr)
+            print(
+                f"{RED}Config error: Number of active electrons (active_electrons) has to be set but is not!{RESET_COLOR}",
+                file=sys.stderr,
+            )
             sys.exit(1)
         if self.active_orbitals is None:
-            print(f"{RED}Config error: Number of active orbitals (active_orbitals) has to be set but is not!{RESET_COLOR}", file=sys.stderr)
+            print(
+                f"{RED}Config error: Number of active orbitals (active_orbitals) has to be set but is not!{RESET_COLOR}",
+                file=sys.stderr,
+            )
             sys.exit(1)
         if self.kpoint_idx is None:
             object.__setattr__(self, "kpoint_idx", 0)
@@ -238,6 +263,12 @@ class DopyqoConfig:
                 file=sys.stderr,
             )
             sys.exit(1)
+        if self.calculate_atom_gradient and self.embedding == Embedding.WF_IN_DFT:
+            print(
+                f"{RED}Config error: calculate_atom_gradient cannot be combined with WF-in-DFT embedding, yet.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
         if self.vqe_adapt is not None and self.vqe_adapt:
             if self.uccsd_reps is not None:
@@ -290,6 +321,8 @@ class DopyqoConfig:
             object.__setattr__(self, "n_threads", 1)
         if self.use_gpu is None:
             object.__setattr__(self, "use_gpu", True)
+        if self.embedding is None:
+            object.__setattr__(self, "embedding", Embedding.FROZEN_CORE_APPROX)
         if self.vqe_adapt is None:
             object.__setattr__(self, "vqe_adapt", False)
         if self.vqe_excitations is None:
@@ -415,7 +448,10 @@ class DopyqoConfig:
                 sys.exit(1)
         if self.vqe_initial_parameters is not None:
             if self.vqe_parameters is not None:
-                print(f"{RED}Config error: vqe_initial_parameters set but also vqe_parameters is set. Choose one!{RESET_COLOR}", file=sys.stderr)
+                print(
+                    f"{RED}Config error: vqe_initial_parameters set but also vqe_parameters is set. Choose one!{RESET_COLOR}",
+                    file=sys.stderr,
+                )
                 sys.exit(1)
 
             if self.vqe_excitations is not None:
@@ -446,7 +482,11 @@ class DopyqoConfig:
                 sys.exit(1)
         if self.wannier_transform:
             if self.wannier_umat is None:
-                object.__setattr__(self, "wannier_umat", os.path.join(self.base_folder, f"{self.prefix}_u.mat"))
+                object.__setattr__(
+                    self,
+                    "wannier_umat",
+                    os.path.join(self.base_folder, f"{self.prefix}_u.mat"),
+                )
             if not os.path.isfile(self.wannier_umat):
                 print(
                     f"{RED}Config error: Wannier U-matrix ({self.wannier_umat}) does not exist!{RESET_COLOR}",
@@ -454,7 +494,11 @@ class DopyqoConfig:
                 )
                 sys.exit(1)
             if self.wannier_input_file is None:
-                object.__setattr__(self, "wannier_input_file", os.path.join(self.base_folder, f"{self.prefix}.win"))
+                object.__setattr__(
+                    self,
+                    "wannier_input_file",
+                    os.path.join(self.base_folder, f"{self.prefix}.win"),
+                )
             if not os.path.isfile(self.wannier_input_file):
                 print(
                     f"{ORANGE}Config warning: Wannier input file (automatically set to {self.wannier_input_file}) does not exist! ",
@@ -528,7 +572,7 @@ def read_control(control: dict) -> tuple:
         )
         sys.exit(1)
 
-    return base_folder, prefix, active_electrons, active_orbitals, kpoint_idx, logging_flag, n_threads, run_vqe, run_fci, use_qiskit
+    return (base_folder, prefix, active_electrons, active_orbitals, kpoint_idx, logging_flag, n_threads, run_vqe, run_fci, use_qiskit)
 
 
 def read_wannier(wannier: dict) -> tuple:
@@ -539,7 +583,9 @@ def read_wannier(wannier: dict) -> tuple:
     return wannier_transform, wannier_umat, wannier_input_file
 
 
-def read_geometry(geometry: dict) -> tuple[units.Unit | None, np.ndarray | None, np.ndarray | None]:
+def read_geometry(
+    geometry: dict,
+) -> tuple[units.Unit | None, np.ndarray | None, np.ndarray | None]:
     allowed_units_str = "\n\t".join(units.ALLOWED_UNITS)
     unit = None
 
@@ -631,7 +677,7 @@ def read_vqe(vqe: dict) -> tuple[np.ndarray | None, str | None, int | None]:
 
 
 def read_input_toml(file) -> DopyqoConfig:
-    allowed_sections = ["control", "wannier", "geometry", "vqe"]
+    allowed_sections = ["control", "wannier", "geometry", "vqe", "embedding"]
     with open(file, "rb") as f:
         config_toml = tomllib.load(f)
 
@@ -649,7 +695,7 @@ def read_input_toml(file) -> DopyqoConfig:
     ######################### CONTROL #########################
     control = config_toml.get("control")
     if control is not None:
-        base_folder, prefix, active_electrons, active_orbitals, kpoint_idx, logging_flag, n_threads, run_vqe, run_fci, use_qiskit = read_control(
+        (base_folder, prefix, active_electrons, active_orbitals, kpoint_idx, logging_flag, n_threads, run_vqe, run_fci, use_qiskit) = read_control(
             control
         )
         config_dict["base_folder"] = base_folder

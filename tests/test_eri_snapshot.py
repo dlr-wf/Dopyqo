@@ -8,7 +8,13 @@ import dopyqo
 from dopyqo.colors import *
 
 
-def snapshot_test(base_folder: str, prefix: str, active_electrons: int, active_orbitals: int, create: bool = False):
+def snapshot_test(
+    base_folder: str,
+    prefix: str,
+    active_electrons: int,
+    active_orbitals: int,
+    create: bool = False,
+):
     snapshot_file = os.path.join("snapshots", f"eri_{prefix}_{active_electrons}e_{active_orbitals}o.npy")
     if not create:
         if not os.path.isfile(snapshot_file):
@@ -48,7 +54,8 @@ def snapshot_test(base_folder: str, prefix: str, active_electrons: int, active_o
     print(f"The following active space will be considered:\n{occ_str}\tNumber of plane waves: {p.shape[0]}")
 
     occupations_full, c_ip_full = wfc1_ncpp.get_orbitals_by_index(
-        orbital_indices_core + orbital_indices_active, binary_occupations=binary_occupations
+        orbital_indices_core + orbital_indices_active,
+        binary_occupations=binary_occupations,
     )
     occupations_active, c_ip_active = wfc1_ncpp.get_orbitals_by_index(orbital_indices_active, binary_occupations=binary_occupations)
     with warnings.catch_warnings():  # Ignore warning that all core orbitals are occupied
@@ -74,5 +81,17 @@ def snapshot_test(base_folder: str, prefix: str, active_electrons: int, active_o
 
 if __name__ == "__main__":
     create = False
-    snapshot_test(base_folder=os.path.join("qe_files", "LiH"), prefix="LiH", active_electrons=4, active_orbitals=6, create=create)
-    snapshot_test(base_folder=os.path.join("qe_files", "Mg"), prefix="Mg", active_electrons=20, active_orbitals=15, create=create)
+    snapshot_test(
+        base_folder=os.path.join("qe_files", "LiH"),
+        prefix="LiH",
+        active_electrons=4,
+        active_orbitals=6,
+        create=create,
+    )
+    snapshot_test(
+        base_folder=os.path.join("qe_files", "Mg"),
+        prefix="Mg",
+        active_electrons=20,
+        active_orbitals=15,
+        create=create,
+    )

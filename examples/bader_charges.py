@@ -150,17 +150,18 @@ if __name__ == "__main__":
         for i in range(passive_filled_orbitals):
             fci_rdm1_total[i, i] = 1.0
         fci_rdm1_total[
-            passive_filled_orbitals : passive_filled_orbitals + h_ks.norb, passive_filled_orbitals : passive_filled_orbitals + h_ks.norb
-        ] = (fci_rdm1 / 2.0)
+            passive_filled_orbitals : passive_filled_orbitals + h_ks.norb,
+            passive_filled_orbitals : passive_filled_orbitals + h_ks.norb,
+        ] = fci_rdm1 / 2.0
         fci_tot_density = np.zeros(max_min, dtype=c_ip.dtype)
         for i in range(nbands):
             for j in range(nbands):
                 # ρ(r) = \sum_ij γ_ij ϕ∗_p(r) ϕ_q(r)
                 fci_tot_density += fci_rdm1_total[i, j] * psi_r[i].conj() * psi_r[j]
         fci_tot_density = fci_tot_density / (wfc1_ncpp.cell_volume / np.prod(wfc1_ncpp.fft_grid) / 2.0)
-        assert np.allclose(
-            fci_tot_density, fci_tot_density.real
-        ), f"FCI total density is not real. This should never happen. Please contact a developer!"
+        assert np.allclose(fci_tot_density, fci_tot_density.real), (
+            f"FCI total density is not real. This should never happen. Please contact a developer!"
+        )
         fci_tot_density = fci_tot_density.real
 
         cube.make_cube(base_folder, prefix, fci_tot_density, save_dir, path_to_bader_executable, max_min)
@@ -201,17 +202,18 @@ if __name__ == "__main__":
         for i in range(passive_filled_orbitals):
             vqe_rdm1_total[i, i] = 1.0
         vqe_rdm1_total[
-            passive_filled_orbitals : passive_filled_orbitals + h_ks.norb, passive_filled_orbitals : passive_filled_orbitals + h_ks.norb
-        ] = (vqe_rdm1 / 2.0)
+            passive_filled_orbitals : passive_filled_orbitals + h_ks.norb,
+            passive_filled_orbitals : passive_filled_orbitals + h_ks.norb,
+        ] = vqe_rdm1 / 2.0
         vqe_tot_density = np.zeros(max_min, dtype=c_ip.dtype)
         for i in range(nbands):
             for j in range(nbands):
                 # ρ(r) = \sum_ij γ_ij ϕ∗_p(r) ϕ_q(r)
                 vqe_tot_density += vqe_rdm1_total[i, j] * psi_r[i].conj() * psi_r[j]
         vqe_tot_density = vqe_tot_density / (wfc1_ncpp.cell_volume / np.prod(wfc1_ncpp.fft_grid) / 2.0)
-        assert np.allclose(
-            vqe_tot_density, vqe_tot_density.real
-        ), f"VQE total density is not real. This should never happen. Please contact a developer!"
+        assert np.allclose(vqe_tot_density, vqe_tot_density.real), (
+            f"VQE total density is not real. This should never happen. Please contact a developer!"
+        )
         vqe_tot_density = vqe_tot_density.real
 
         cube.make_cube(base_folder, prefix, vqe_tot_density, save_dir, path_to_bader_executable, max_min)

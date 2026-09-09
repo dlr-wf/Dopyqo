@@ -158,7 +158,7 @@ def v_loc_pw(
 
     # Fourier transform of Z erf(r)/r is 4\pi/V Z e^{-(p-p')^2/4}/(p-p')^2 which is added in G-space
     f_erf = np.zeros_like(p_norms_unique, dtype=np.complex128)  # set G=0 to zero
-    f_erf[mask] = z_valence * np.exp(-p_norms_unique[mask] ** 2 / 4) / p_norms_unique[mask] ** 2
+    f_erf[mask] = z_valence * np.exp(-(p_norms_unique[mask] ** 2) / 4) / p_norms_unique[mask] ** 2
 
     f_v = f_v_plus_erf - f_erf
 
@@ -243,14 +243,14 @@ def v_nl_pw(
     beta_projectors = sorted(beta_projectors, key=lambda x: x.idx)
 
     # Check that D_ij does not connect beta projectors of different angular momentum
-    assert (
-        d_ij.shape == (len(beta_projectors),) * 2
-    ), f"Number of beta projectors ({len(beta_projectors)}) does not match shape of D_ij ({d_ij.shape})."
+    assert d_ij.shape == (len(beta_projectors),) * 2, (
+        f"Number of beta projectors ({len(beta_projectors)}) does not match shape of D_ij ({d_ij.shape})."
+    )
     for i, bp_i in enumerate(beta_projectors):
         for j, bp_j in enumerate(beta_projectors):
             if bp_i.angular_momentum != bp_j.angular_momentum:
                 assert np.isclose(d_ij[i, j], 0.0), (
-                    f"D_ij at i={i}, j={j} (D_{i},{j}={d_ij[i,j]}) connects beta projectors "
+                    f"D_ij at i={i}, j={j} (D_{i},{j}={d_ij[i, j]}) connects beta projectors "
                     + f"of different angular momentum, l_i={bp_i.angular_momentum} and l_j={bp_j.angular_momentum}, "
                     + "which should not be the case."
                 )
@@ -667,7 +667,19 @@ def calc_pps_concurrent(
         # process_nl.start()
         # process_list.append(process_nl)
 
-        process = multiprocessing.Process(target=calculate_pp, args=(atomic_num, pp, atoms_dict, p, c_ip, cell_volume, rust_impl, data_queue[i]))
+        process = multiprocessing.Process(
+            target=calculate_pp,
+            args=(
+                atomic_num,
+                pp,
+                atoms_dict,
+                p,
+                c_ip,
+                cell_volume,
+                rust_impl,
+                data_queue[i],
+            ),
+        )
         process.start()
         process_list.append(process)
 
@@ -783,9 +795,9 @@ if __name__ == "__main__":
         for j in range(pp.pp_nonlocal["PP_DIJ"].shape[1]):
             v_nl_r += (
                 pp.pp_nonlocal["PP_DIJ"][i, j]
-                * pp.pp_nonlocal[f"PP_BETA.{i+1}"]
+                * pp.pp_nonlocal[f"PP_BETA.{i + 1}"]
                 / np.array(pp.pp_mesh_r)
-                * pp.pp_nonlocal[f"PP_BETA.{j+1}"]
+                * pp.pp_nonlocal[f"PP_BETA.{j + 1}"]
                 / np.array(pp.pp_mesh_r)
             )
 

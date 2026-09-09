@@ -33,10 +33,10 @@ def save_cube(n_at, origin, size, vectors, atoms, values, path):
     lines.append("Cube generated with the sum of squared KS orbitals of the QE calculation")
     lines.append(" ")
     # n_at and origin
-    lines.append(f'{n_at} {"{:= #6.6g}".format(origin[0])} {"{:= #6.6g}".format(origin[1])} {"{:= #6.6g}".format(origin[2])}')
+    lines.append(f"{n_at} {'{:= #6.6g}'.format(origin[0])} {'{:= #6.6g}'.format(origin[1])} {'{:= #6.6g}'.format(origin[2])}")
     # voxel vectors
     for i in range(3):
-        lines.append(f'{size[i]} {"{:= #6.6g}".format(vectors[i,0])} {"{:= #6.6g}".format(vectors[i,1])} {"{:= #6.6g}".format(vectors[i,2])}')
+        lines.append(f"{size[i]} {'{:= #6.6g}'.format(vectors[i, 0])} {'{:= #6.6g}'.format(vectors[i, 1])} {'{:= #6.6g}'.format(vectors[i, 2])}")
     # atoms
     for atom in atoms:
         lines.append(atom.removesuffix("\n").removeprefix("  "))
@@ -169,7 +169,11 @@ def make_cube(calculation_dir, prefix, cube_qiskit, save_dir, path_to_executable
     path_before = os.getcwd()
     # bader calculation
     os.chdir(save_dir)
-    sp.run([path_to_executable["bader"], "chr_dens.cube"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    sp.run(
+        [path_to_executable["bader"], "chr_dens.cube"],
+        stdout=sp.DEVNULL,
+        stderr=sp.DEVNULL,
+    )
     os.chdir(path_before)
 
 
@@ -178,12 +182,22 @@ def run_ppx(pp_file, path_to_executable, save_dir, prefix):
     shutil.copy(pp_file, save_dir)
     path_before = os.getcwd()
     os.chdir(save_dir)
-    sp.run([path_to_executable["bader"], f"{prefix}_pp.cube"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    sp.run(
+        [path_to_executable["bader"], f"{prefix}_pp.cube"],
+        stdout=sp.DEVNULL,
+        stderr=sp.DEVNULL,
+    )
     os.chdir(path_before)
 
 
 def extract_charge(atoms, ACF_file, valence):
-    bader = pd.read_csv(ACF_file, sep=r"\s+", skiprows=2, nrows=len(atoms), names=["#", "X", "Y", "Z", "CHARGE", "MIN_DIST", "ATOMIC_VOL"])
+    bader = pd.read_csv(
+        ACF_file,
+        sep=r"\s+",
+        skiprows=2,
+        nrows=len(atoms),
+        names=["#", "X", "Y", "Z", "CHARGE", "MIN_DIST", "ATOMIC_VOL"],
+    )
     bader["ELEMENT"] = atoms
     bader["VALENCE"] = bader["ELEMENT"].map(valence)
     bader["EFFECTIVE CHARGE"] = bader["VALENCE"] - bader["CHARGE"]
@@ -199,7 +213,13 @@ def get_density_cube(sq_psi, occupation):
     return total_density
 
 
-def make_full_occ_from_partial_occ(spatial_occ: np.ndarray, active_orbitals: int, active_electrons: int, total_electrons: int, nbands: int):
+def make_full_occ_from_partial_occ(
+    spatial_occ: np.ndarray,
+    active_orbitals: int,
+    active_electrons: int,
+    total_electrons: int,
+    nbands: int,
+):
     print(
         f"{ORANGE}Warning: Are you sure to use the make_full_occ_from_partial_occ function? If you want to calculate densities with this, you have to calculate 1-RDM. See examples/bader_charges.py for guidance.{RESET_COLOR}"
     )

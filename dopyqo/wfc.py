@@ -6,7 +6,6 @@ import logging
 import subprocess
 import textwrap
 from warnings import warn
-from enum import Enum
 from collections import Counter
 from typing import TYPE_CHECKING
 import numpy as np
@@ -15,7 +14,8 @@ from scipy.spatial import Voronoi
 import h5py
 import xmltodict
 import dopyqo
-from dopyqo.colors import *
+from dopyqo import plotting
+from dopyqo.colors import ORANGE, GREEN, RED, RESET_COLOR
 
 if TYPE_CHECKING:
     import pyvista as pv
@@ -98,9 +98,9 @@ class Wfc:
         self.kpoint_idx = kpoint_idx
 
         if self.kpoint_idx is not None:
-            assert isinstance(
-                self.kpoint_idx, int
-            ), f"kpoint_idx invalid! Expected integer or None but got: {self.kpoint_idx} of type {type(self.kpoint_idx)}"
+            assert isinstance(self.kpoint_idx, int), (
+                f"kpoint_idx invalid! Expected integer or None but got: {self.kpoint_idx} of type {type(self.kpoint_idx)}"
+            )
 
         self.b = np.array([self.b1, self.b2, self.b3])  # b1 in first row, b2 in second row, b3 in third row.
 
@@ -118,7 +118,7 @@ class Wfc:
             self.mill_org = self.mill.copy()
 
             assert (self.G[0] == np.array([0.0, 0.0, 0.0])).all(), (
-                f"Expected first G-vector to be the zero-vector but found {self.G[0]} in order" " to generate coefficients of negative G-vectors!"
+                f"Expected first G-vector to be the zero-vector but found {self.G[0]} in order to generate coefficients of negative G-vectors!"
             )
             self.G = np.append(self.G, -self.G[1:], axis=0)
             self.mill = np.append(self.mill, -self.mill[1:], axis=0)
@@ -171,7 +171,7 @@ class Wfc:
             )
         assert self.kpoint_idx == self.ik - 1, (
             f"kpoint_idx ({self.kpoint_idx}) does not match the k-point index in the wavefunction "
-            + f"({self.ik-1}). The wavefunction does not belong to the specified k-point index kpoint_idx ({self.kpoint_idx})."
+            + f"({self.ik - 1}). The wavefunction does not belong to the specified k-point index kpoint_idx ({self.kpoint_idx})."
         )
 
         # If calculation had more than one k-point xml_dict[...]["ks_energies"] is a list instead of a dict
@@ -228,7 +228,7 @@ class Wfc:
         alat_out = float(self.xml_dict["qes:espresso"]["output"]["atomic_structure"]["@alat"])
         assert np.allclose(self.kpoint_xml, self.kpoint / (2 * np.pi) * alat_out), (
             f"The k-point with index {self.kpoint_idx} from the xml-file ({self.kpoint_xml}) does not match the "
-            + f"k-point in the wavefunction file ({self.kpoint / (2*np.pi) * alat_out}). "
+            + f"k-point in the wavefunction file ({self.kpoint / (2 * np.pi) * alat_out}). "
             + "This should not be possible! Please, contact a developer!"
         )
 
@@ -306,7 +306,8 @@ class Wfc:
         self.b3_xml = np.fromstring(reciprocal_cell_xml["b3"], sep=" ", dtype=np.float64)
 
         assert np.allclose(
-            np.array([self.b1, self.b2, self.b3]), np.array([self.b1_xml, self.b2_xml, self.b3_xml]) * (2 * np.pi) / alat_out
+            np.array([self.b1, self.b2, self.b3]),
+            np.array([self.b1_xml, self.b2_xml, self.b3_xml]) * (2 * np.pi) / alat_out,
         ), f"Reciprocal lattice vectors in {output_xml} do not match the given reciprocal lattice vectors b1, b2, b3 (possibly from dat/hdf5 file)"
 
         # Read lattice vectors from xml file
@@ -315,9 +316,9 @@ class Wfc:
         a2 = np.fromstring(cell["a2"], sep=" ", dtype=np.float64)
         a3 = np.fromstring(cell["a3"], sep=" ", dtype=np.float64)
 
-        assert np.allclose(
-            np.array([self.a1, self.a2, self.a3]), np.array([a1, a2, a3])
-        ), f"Lattice vectors in {output_xml} (\n{np.array([a1, a2, a3])}\n) do not match the given reciprocal lattice vectors b1, b2, b3 (possibly from dat/hdf5 file) and their corresponding lattice vectors (\n{np.array([self.a1, self.a2, self.a3])}\n)"
+        assert np.allclose(np.array([self.a1, self.a2, self.a3]), np.array([a1, a2, a3])), (
+            f"Lattice vectors in {output_xml} (\n{np.array([a1, a2, a3])}\n) do not match the given reciprocal lattice vectors b1, b2, b3 (possibly from dat/hdf5 file) and their corresponding lattice vectors (\n{np.array([self.a1, self.a2, self.a3])}\n)"
+        )
         self.a = np.array([self.a1, self.a2, self.a3])  # a1 in first row, a2 in second row, a3 in third row.
 
         ks_energies_entry = self.xml_dict["qes:espresso"]["output"]["band_structure"]["ks_energies"]
@@ -380,7 +381,7 @@ class Wfc:
         )
         assert np.isclose(round(np.sum(self.occupations)), np.sum(self.occupations)), (
             f"Sum of occupations ({np.sum(self.occupations)}) is not close to an integer, "
-            + f"but matches half the number of electrons ({self.nelec/2}). "
+            + f"but matches half the number of electrons ({self.nelec / 2}). "
             + "This should not be possible! Please, contact a developer!"
         )
 
@@ -406,9 +407,9 @@ class Wfc:
                 dtype=np.int64,
             )
 
-        assert np.isclose(
-            np.sum(self.occupations_binary), np.sum(self.occupations)
-        ), "Sum of binary occupations is not equal to the sum of occupations. This should not be possible! Please, contact a developer!"
+        assert np.isclose(np.sum(self.occupations_binary), np.sum(self.occupations)), (
+            "Sum of binary occupations is not equal to the sum of occupations. This should not be possible! Please, contact a developer!"
+        )
 
         self.ks_energies_up = self.ks_energies[:nbnd]
         self.occupations_up = self.occupations[:nbnd]
@@ -663,7 +664,7 @@ class Wfc:
         wfc_obj_list = []
         for i in range(n_kpoints):
             if verbose:
-                print(f"Loading k-point {i+1}/{n_kpoints}...", end="\r", flush=True)
+                print(f"Loading k-point {i + 1}/{n_kpoints}...", end="\r", flush=True)
             wfc_obj_list.append(
                 Wfc.from_file(
                     files[i],
@@ -673,6 +674,23 @@ class Wfc:
                 )
             )
         return wfc_obj_list
+
+    @property
+    def xc_functional(self) -> str:
+        """XC functional keyword from the QE XML (``output/dft/functional``).
+
+        Raises:
+            ValueError: If ``output/dft/functional`` could not be found in the XML
+
+        Returns:
+            str: XC functional
+        """
+        try:
+            return str(self.xml_dict["qes:espresso"]["output"]["dft"]["functional"])
+        except (KeyError, TypeError) as err:
+            raise ValueError(
+                "Could not read the XC functional from the QE XML (output/dft/functional). Set xc_functional explicitly in DopyqoConfig."
+            ) from err
 
     def get_overlaps(self, orbitals=None):
         if orbitals is None:
@@ -732,13 +750,11 @@ class Wfc:
             core = []
         else:
             if active_electrons <= 0:
-                raise ValueError(f"The number of active electrons ({active_electrons}) " f"has to be greater than 0.")
+                raise ValueError(f"The number of active electrons ({active_electrons}) has to be greater than 0.")
 
             if active_electrons > self.nelec:
                 raise ValueError(
-                    f"The number of active electrons ({active_electrons}) "
-                    f"can not be greater than the total "
-                    f"number of electrons ({self.nelec})."
+                    f"The number of active electrons ({active_electrons}) can not be greater than the total number of electrons ({self.nelec})."
                 )
 
             if active_electrons < mult - 1:
@@ -751,12 +767,12 @@ class Wfc:
             if mult % 2 == 1:
                 if active_electrons % 2 != 0:
                     raise ValueError(
-                        f"For a reference state with multiplicity {mult}, " f"the number of active electrons ({active_electrons}) should be even."
+                        f"For a reference state with multiplicity {mult}, the number of active electrons ({active_electrons}) should be even."
                     )
             else:
                 if active_electrons % 2 != 1:
                     raise ValueError(
-                        f"For a reference state with multiplicity {mult}, " f"the number of active electrons ({active_electrons}) should be odd."
+                        f"For a reference state with multiplicity {mult}, the number of active electrons ({active_electrons}) should be odd."
                     )
 
             ncore_orbs = (self.nelec - active_electrons) // 2
@@ -766,7 +782,7 @@ class Wfc:
             active = list(range(ncore_orbs, self.nbnd))
         else:
             if active_orbitals <= 0:
-                raise ValueError(f"The number of active orbitals ({active_orbitals}) " f"has to be greater than 0.")
+                raise ValueError(f"The number of active orbitals ({active_orbitals}) has to be greater than 0.")
 
             if ncore_orbs + active_orbitals > self.nbnd:
                 raise ValueError(
@@ -776,11 +792,120 @@ class Wfc:
 
             homo = (self.nelec + mult - 1) / 2
             if ncore_orbs + active_orbitals <= homo:
-                raise ValueError(f"For n_active_orbitals={active_orbitals}, there are no virtual orbitals " f"in the active space.")
+                raise ValueError(f"For n_active_orbitals={active_orbitals}, there are no virtual orbitals in the active space.")
 
             active = list(range(ncore_orbs, ncore_orbs + active_orbitals))
 
         return core, active
+
+    def active_space_wf_in_dft(self, active_electrons: int, active_orbitals: int, occupation_tol: float = 1e-6) -> tuple[list[int], list[int]]:
+        r"""
+        Split the Kohn-Sham orbitals into environment (B) and active space (A) given a number of active electron and active orbitals.
+
+        Beside the active orbitals, only orbitals below the active space are allowed to be (fractionally) occupied.
+        Orbitals above the active space must not be occupied (±occupation_tol).
+        Sum of (fractional) occupations of orbitals below the active space must be equal to the number of
+            electrons minus the number of active electrons (±occupation_tol).
+            This is checked via cummulative sums of these (fractional) occupations.
+
+        For example:
+            0.9 0.8 0.7 0.7 0.9 | 0.9 0.7 0.2 0.2 | 0.0 0.0
+            is a valid active space for active_electrons=4, active_orbitals=4, so (4e, 4o) and the only other
+            valid active spaces would be (4e, 5o), (4e, 6o), (12e, 9o), (12e, 10o), (12e, 11o). Because, for example
+            0.9 0.8 0.7 | 0.7 0.9 0.9 0.7 0.2 0.2 | 0.0 0.0
+            does not have an integer number of electrons below the active space and also not an integer number
+            of electrons in the active space
+
+        Args:
+            active_electrons (int): Number of electrons in the active space.
+            active_orbitals (int): Number of orbitals in the active space.
+            occupation_tol (float, optional): How far an occupation may be away from 0 or 1 and still count as empty / occupied. Defaults to 1e-6.
+
+        Returns:
+            tuple[list[int], list[int]]: The environment and active orbital indices ``(core_indices, active_indices)``
+        """
+        if 2 * active_orbitals <= active_electrons:
+            print(
+                f"{RED}Active space error: {active_orbitals} active orbitals can hold at most "
+                f"{2 * active_orbitals} electrons and the active space has {active_electrons}, leaving no "
+                f"virtual orbital to excite into. Increase active_orbitals.{RESET_COLOR}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        occupations = self.occupations  # per spin, in [0, 1]
+        n_bands = len(occupations)
+        n_electrons_environment = self.nelec - active_electrons
+        cumulative = 2.0 * np.cumsum(occupations)
+
+        def valid_active_electrons() -> list[int]:
+            """Compute valid choices of active_electrons such that the environment has an integer number of electrons.
+
+            Returns:
+                list[int]: valid choices of ``active_electrons``.
+            """
+            choices = {self.nelec}  # empty environment is always an option
+            for k in range(n_bands):
+                if abs(cumulative[k] - round(cumulative[k])) < occupation_tol:
+                    choices.add(int(self.nelec - round(cumulative[k])))
+            # even electron number for spin-unpolarized calculations
+            return sorted(n for n in choices if n > 0 and (self.spin != 1 or n % 2 == 0))
+
+        if n_electrons_environment == 0:
+            n_core = 0
+        else:
+            valid_A_B_splits = np.where(np.abs(cumulative - n_electrons_environment) < occupation_tol)[0]
+            if len(valid_A_B_splits) == 0:
+                print(
+                    f"{RED}Active space error: no split of the Kohn-Sham orbitals leaves exactly "
+                    f"{n_electrons_environment} electrons in the environment, so the environment would hold a "
+                    f"fractional number of electrons. Occupations sum to "
+                    f"{', '.join(f'{c:.6f}' for c in cumulative[:n_bands])} electrons cumulatively. Individual "
+                    f"orbitals may be fractionally occupied, but each subsystem's occupations must add up to a "
+                    f"whole number of electrons. Valid choices of active_electrons for this system: "
+                    f"{valid_active_electrons()}.{RESET_COLOR}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            n_core = int(valid_A_B_splits[0]) + 1  # plus 1 because of python zero-indexing used in np.where
+
+        if n_core + active_orbitals > n_bands:
+            print(
+                f"{RED}Active space error: the environment needs {n_core} orbitals to hold "
+                f"{n_electrons_environment} electrons, but then {n_core} + {active_orbitals} active orbitals exceeds "
+                f"the {n_bands} available bands. Reduce active_orbitals or compute more bands in QE.{RESET_COLOR}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        core_indices = list(range(n_core))
+        active_indices = list(range(n_core, n_core + active_orbitals))
+
+        n_electrons_active = 2.0 * float(np.sum(occupations[active_indices]))
+        if abs(n_electrons_active - active_electrons) > occupation_tol:
+            partially_occ_orbs_outside_active_space = [i for i in range(n_core + active_orbitals, n_bands) if occupations[i] > occupation_tol]
+            print(
+                f"{RED}Active space error: the active orbitals {active_indices} hold {n_electrons_active:.6f} "
+                f"electrons but active_electrons is {active_electrons}, because orbitals {partially_occ_orbs_outside_active_space} above the "
+                f"active space are still occupied "
+                f"({', '.join(f'{occupations[i]:.6f}' for i in partially_occ_orbs_outside_active_space)}). They belong to neither subsystem, so "
+                f"the WF solver would put back more electrons than E_DFT[rho_A] took out. Increase "
+                f"active_orbitals to at least {partially_occ_orbs_outside_active_space[-1] - n_core + 1} so that the active space covers every "
+                f"occupied orbital above the environment.{RESET_COLOR}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        if all(occupation_tol < occupations[i] < 1.0 - occupation_tol for i in active_indices):
+            print(
+                f"{ORANGE}Active space warning: every orbital in the active space is fractionally "
+                f"occupied in DFT ({', '.join(f'{occupations[i]:.6f}' for i in active_indices)}). "
+                f"No unoccupied orbitals in the active space usually means the active space is too small. "
+                f"Consider increasing active_orbitals.{RESET_COLOR}",
+                flush=True,
+            )
+
+        return core_indices, active_indices
 
     def set_atom_positions(self, atom_positions: np.ndarray, unit: dopyqo.Unit):
         """Change the atom positions
@@ -890,7 +1015,13 @@ class Wfc:
         r_in = wigner_seitz_in_radius(facets)
         return r_in
 
-    def to_qe_input(self, filename: str, prefix: str, outdir: str = "./", pseudo_dir: str | None = None):
+    def to_qe_input(
+        self,
+        filename: str,
+        prefix: str,
+        outdir: str = "./",
+        pseudo_dir: str | None = None,
+    ):
         """
         Generates a Quantum ESPRESSO (QE) input file for a self-consistent field (SCF) calculation.
         Author: Erik Hansen
@@ -925,8 +1056,8 @@ class Wfc:
                 f.write(f"  pseudo_dir = '{pseudo_dir}',\n")
             f.write("/\n\n")
             f.write("&SYSTEM\n")
-            f.write(f"  ecutwfc = {self.ecutwfc*2},\n")  # Hartree to Ry
-            f.write(f"  ecutrho = {self.ecutrho*2},\n")  # Hartree to Ry
+            f.write(f"  ecutwfc = {self.ecutwfc * 2},\n")  # Hartree to Ry
+            f.write(f"  ecutrho = {self.ecutrho * 2},\n")  # Hartree to Ry
             f.write(f"  ibrav = 0,\n")
             f.write(f"  nat = {len(self.atom_positions_hartree)},\n")
             f.write(f"  ntyp = {len(self.atomic_species)},\n")  # Extract number of species names
@@ -1193,7 +1324,13 @@ class Wfc:
         sphere_centers_hartree_filtered = []
         sphere_labels_filtered = []
         for x, label in zip(sphere_centers_hartree, sphere_labels):
-            inside, _ = is_point_inside_parallelepiped(x - origin, self.a[0] * n_max_x, self.a[1] * n_max_y, self.a[2] * n_max_z, tol=1e-2)
+            inside, _ = is_point_inside_parallelepiped(
+                x - origin,
+                self.a[0] * n_max_x,
+                self.a[1] * n_max_y,
+                self.a[2] * n_max_z,
+                tol=1e-2,
+            )
             if inside:
                 sphere_centers_hartree_filtered.append(x)
                 sphere_labels_filtered.append(label)

@@ -57,7 +57,7 @@ class Wfc:
             self.mill_org = self.mill.copy()
 
             assert (self.G[0] == np.array([0.0, 0.0, 0.0])).all(), (
-                f"Expected first G-vector to be the zero-vector but found {self.G[0]} in order" " to generate coefficients of negative G-vectors!"
+                f"Expected first G-vector to be the zero-vector but found {self.G[0]} in order to generate coefficients of negative G-vectors!"
             )
             self.G = np.append(self.G, -self.G[1:], axis=0)
             self.mill = np.append(self.mill, -self.mill[1:], axis=0)
@@ -100,9 +100,9 @@ class Wfc:
         a2 = np.fromstring(cell["a2"], sep=" ", dtype=np.float32)
         a3 = np.fromstring(cell["a3"], sep=" ", dtype=np.float32)
 
-        assert np.allclose(
-            np.array([self.a1, self.a2, self.a3]), np.array([a1, a2, a3])
-        ), f"Lattice vectors in {output_xml} do not match to given reciprocal lattice vectors b1, b2, b3"
+        assert np.allclose(np.array([self.a1, self.a2, self.a3]), np.array([a1, a2, a3])), (
+            f"Lattice vectors in {output_xml} do not match to given reciprocal lattice vectors b1, b2, b3"
+        )
 
         ks_energies_dict = xml_dict["qes:espresso"]["output"]["band_structure"]["ks_energies"]
         self.ks_energies = np.array([float(x) for x in ks_energies_dict["eigenvalues"]["#text"].split()])

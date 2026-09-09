@@ -54,7 +54,7 @@ def load_xsf(filename):
                 data_lst.extend(map(float, data_line.strip().split()))
             # print(f"{len(data_lst)=}")
             # print(f"{nx * ny * nz =}")
-            assert len(data_lst) == nx * ny * nz, f"Number of data points ({len(data_lst)}) is not equal to number of grid points ({nx*ny*nz})"
+            assert len(data_lst) == nx * ny * nz, f"Number of data points ({len(data_lst)}) is not equal to number of grid points ({nx * ny * nz})"
 
             data = np.array(data_lst).reshape((nx, ny, nz), order="C")
             # NOTE: Order C is needed to get correct plots for H2 compared to plots with VESTA.

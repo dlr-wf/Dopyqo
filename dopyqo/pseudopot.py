@@ -31,9 +31,9 @@ class rGrid:
     """
 
     def __init__(self, r: np.ndarray, rab: np.ndarray):
-        assert (lr := len(r)) == (
-            lrab := len(rab)
-        ), f"Real-space grid invalid. Number radial grid point ({lr}) is not equal to number of rab factors ({lrab})!"
+        assert (lr := len(r)) == (lrab := len(rab)), (
+            f"Real-space grid invalid. Number radial grid point ({lr}) is not equal to number of rab factors ({lrab})!"
+        )
 
         self.r = r
         self.rab = rab
@@ -136,7 +136,6 @@ class Pseudopot:
 
 
 if __name__ == "__main__":
-
     xml_file = os.path.join("qe_files", "pseudo", "H_ONCV_PBE-1.2.upf")
     pp = Pseudopot(xml_file)
     print(pp.__dict__)

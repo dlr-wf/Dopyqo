@@ -1,16 +1,16 @@
-import sys
-import time
 import logging
-from math import prod
+import time
 from contextlib import nullcontext
 from functools import partial
+from math import prod
+
 import numpy as np
 import scipy.fft
 from numba import njit
-from dopyqo import calc_matrix_elements
-from dopyqo.pseudopot import Pseudopot
-from dopyqo import calc_pseudo_pot
+
+from dopyqo import calc_matrix_elements, calc_pseudo_pot
 from dopyqo.colors import *
+from dopyqo.pseudopot import Pseudopot
 
 
 def _get_fft_funcs(using_cupy: bool, xp, n_threads: int):
@@ -469,7 +469,7 @@ def eri(
         c_ip (np.ndarray): Array of coefficients describing the Kohn-Sham orbitals in the plane wave basis, shape (#bands, #waves)
         b (np.ndarray): Array of reciprocal lattice vectors, shape (3, 3)
         mill (np.ndarray): Array of Miller indices, shape (#waves, 3)
-        fft_grid_size (np.ndarray | None): Edge lengths of the use FFT grid. Has to be larger or equal to grid
+        fft_grid_size (np.ndarray | None): Edge lengths of the used FFT grid. Has to be larger or equal to grid
             where wavefunctions are defined on. Defaults to None, for which the wavefunction
             grid is used.
 
@@ -973,7 +973,10 @@ def get_frozen_core_pot(
             mill=mill,
             cell_volume=cell_volume,
             fft_grid=max_min,
-            rho_sums=(np.abs(rho_ii_p_summed) ** 2, rho_ij_p_summed * prod(max_min) ** 2),
+            rho_sums=(
+                np.abs(rho_ii_p_summed) ** 2,
+                rho_ij_p_summed * prod(max_min) ** 2,
+            ),
             one_over_p_norm_squared_array=one_over_p_norm_squared_array,
             use_gpu=use_gpu,
             n_threads=n_threads,

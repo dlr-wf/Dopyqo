@@ -47,7 +47,7 @@ dynamic = ["version"]
 version = {attr = "dopyqo.info.__version__"}
 
 [tool.setuptools]
-packages = ["dopyqo", "dopyqo.scripts"]
+packages = ["dopyqo", "dopyqo.scripts", "dopyqo.embedding", "dopyqo.helpers"]
 
 [project.optional-dependencies]
 rs = ["dopyqo-rs"]

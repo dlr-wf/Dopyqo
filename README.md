@@ -70,9 +70,9 @@ config = dopyqo.DopyqoConfig(
     prefix="PrefixUsedInYourQECalculiaton",
     active_electrons=2,
     active_orbitals=4,
-    run_fci=True, # Solve ground state with PySCF FCI solver
-    run_vqe=True, # Solve ground state with VQE solver
-    use_qiskit=False, # If False use TenCirChem to simulate the VQE, if True use Qiskit
+    run_fci=True,  # Solve ground state with PySCF FCI solver
+    run_vqe=True,  # Solve ground state with VQE solver
+    use_qiskit=False,  # If False use TenCirChem to simulate the VQE, if True use Qiskit
     vqe_optimizer=dopyqo.VQEOptimizers.L_BFGS_B,
     vqe_excitations=dopyqo.ExcitationPools.SINGLES_DOUBLES,
     n_threads=10,
@@ -88,6 +88,23 @@ dopyqo -i your_input_file.toml
 For information about the input file see [INPUT.md](INPUT.md). The latter currently provides only part of the functionality. Therefore, we encourage the use of the python interface.
 
 See the [examples](examples/) folder for example scripts and an example input toml-file.
+
+## WF-in-DFT embedding
+
+Besides the frozen-core embedding, `dopyqo` supports a projection-based wavefunction-in-DFT (WF-in-DFT) embedding: the environment is treated at the DFT level while the active space is solved by FCI / CCSD / VQE. Specify via `DopyqoConfig`:
+
+```python
+config = dopyqo.DopyqoConfig(
+    base_folder="path/to/qe/calculation",
+    prefix="MyPrefix",
+    active_electrons=4,
+    active_orbitals=4,
+    embedding=dopyqo.Embedding.WF_IN_DFT,  # default is dopyqo.Embedding.FROZEN_CORE_APPROX
+    run_fci=True,
+)
+```
+
+The XC functional is auto-detected from the QE XML but can be overwritten via `xc_functional="PBE"`. See `dopyqo/embedding/embedding_potential.py` for the WF-in-DFT theory.
 
 ## Requirements
 - Tested Python version: `3.11`
